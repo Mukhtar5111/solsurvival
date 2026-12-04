@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SolSurvival — Solana DEX Backtester & Onchain Risk Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="icon-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 17l6-6 4 4 8-8" />
+          <path d="M14 7h7v7" />
+        </svg>
+        <div>
+          <span class="brand-name">SolSurvival</span>
+          <span class="brand-sub">Solana DEX Slippage &amp; Onchain Risk Lab</span>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Workspace views">
+        <button id="tab-backtest" class="tab-btn active" role="tab" aria-selected="true" data-view="backtest">
+          Backtest Lab
+        </button>
+        <button id="tab-wallet" class="tab-btn" role="tab" aria-selected="false" data-view="wallet">
+          Solana Wallet Audit
+        </button>
+      </nav>
+
+      <div class="status-strip">
+        <div class="stat-pill" id="sol-spot-pill" title="Live SOL price from CoinGecko">
+          <span class="muted">SOL</span>
+          <span class="mono" id="sol-spot-price">--</span>
+          <span class="mono" id="sol-spot-chg"></span>
+        </div>
+        <div class="stat-pill" id="api-tier-pill">
+          <span class="dot-live" aria-hidden="true"></span>
+          <span id="api-tier-label">Connecting...</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- BACKTEST LAB VIEW -->
+    <section id="view-backtest" class="workspace-grid">
+      <!-- Left Rail: Live Solana Pool Discovery -->
+      <aside class="panel pool-rail" aria-label="Solana DEX Pool Explorer">
+        <div class="panel-header">
+          <h2>Solana DEX Pools</h2>
+          <button id="btn-refresh-pools" class="btn-ghost btn-sm" type="button" title="Refresh live Solana pools">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" /><polyline points="21 3 21 9 15 9" />
+            </svg>
+            Refresh
+          </button>
+        </div>
+
+        <div class="mode-pills" role="group" aria-label="Pool category">
+          <button class="pill-btn active" data-mode="trending" type="button">Trending</button>
+          <button class="pill-btn" data-mode="new" type="button">New / Long-Tail</button>
+          <button class="pill-btn" data-mode="top" type="button">Top Volume</button>
+        </div>
+
+        <form id="pool-search-form" class="search-row">
+          <input id="pool-search-input" type="search" placeholder="Search token or pool..." aria-label="Search Solana pools" />
+          <button class="btn-secondary btn-sm" type="submit">Find</button>
+        </form>
+
+        <div id="pool-list-status" class="inline-note" aria-live="polite"></div>
+        <div id="pool-list" class="pool-list" role="listbox" aria-label="Available Solana pools"></div>
+
+        <div class="rail-attribution">
+          On-chain data provided by <a href="https://www.geckoterminal.com" target="_blank" rel="noopener noreferrer">GeckoTerminal</a>
+        </div>
+      </aside>
+
+      <!-- Main Column: Parameters, Verdict, Metrics, Charts, Onchain Audit, Ledger -->
+      <div class="workbench">
+        <section class="panel controls-panel">
+          <form id="backtest-form" class="controls-grid">
+            <div class="field field-wide">
+              <label for="input-pool-address">Selected Solana Pool Address</label>
+              <input id="input-pool-address" name="pool_address" type="text" required placeholder="Select a pool from the left or paste a Solana pool address" class="mono" />
+            </div>
+
+            <div class="field">
+              <label for="input-strategy">Strategy</label>
+              <select id="input-strategy" name="strategy">
+                <option value="ema_pullback">EMA 12/34 Trend Pullback</option>
+                <option value="volatility_breakout">Donchian Breakout</option>
+                <option value="rsi_mean_reversion">Bollinger + RSI Reversion</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="input-timeframe">Candle Interval</label>
+              <select id="input-timeframe" name="timeframe">
+                <option value="hour:1" selected>1 Hour</option>
+                <option value="hour:4">4 Hours</option>
+                <option value="minute:15">15 Minutes</option>
+                <option value="day:1">1 Day</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="input-trade-size">Order Size (USD)</label>
+              <input id="input-trade-size" name="trade_size_usd" type="number" min="50" max="500000" step="50" value="2500" class="mono" />
+            </div>
+
+            <div class="field">
+              <label for="input-dex-fee">DEX Fee (bps)</label>
+              <input id="input-dex-fee" name="dex_fee_bps" type="number" min="0" max="200" step="5" value="25" class="mono" />
+            </div>
+
+            <div class="field field-action">
+              <button id="btn-run-backtest" class="btn-primary" type="submit">
+                Run Survival Backtest
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <div id="backtest-error" class="alert-error hidden" role="alert"></div>
+
+        <div id="backtest-empty" class="panel empty-state">
+          <h3>Select a Solana DEX pool to expose hidden slippage and onchain risk</h3>
+          <p>
+            SolSurvival compares a <strong>naive zero-slippage backtest</strong> against a
+            <strong>constant-product AMM slippage + DEX fee simulation</strong>, while auditing the
+            token's live <strong>Solana Mainnet</strong> mint authority, freeze authority, and holder concentration.
+          </p>
+        </div>
+
+        <div id="backtest-loading" class="panel loading-state hidden" aria-live="polite">
+          <div class="spinner" aria-hidden="true"></div>
+          <div>
+            <strong>Fetching CoinGecko Onchain OHLCV &amp; auditing Solana Mainnet RPC...</strong>
+            <p class="muted">Running naive vs. AMM-slippage simulation and 500-trial Monte Carlo stress test.</p>
+          </div>
+        </div>
+
+        <div id="backtest-results" class="results-stack hidden">
+          <!-- Verdict Header -->
+          <section class="panel verdict-bar" id="verdict-card">
+            <div class="verdict-left">
+              <div class="verdict-title-row">
+                <h1 id="res-pool-name">--</h1>
+                <span class="badge" id="res-dex-badge">--</span>
+                <span class="badge" id="res-tier-badge">--</span>
+                <span class="badge" id="res-verdict-badge">--</span>
+              </div>
+              <ul id="res-verdict-reasons" class="reason-list"></ul>
+            </div>
+            <div class="verdict-right">
+              <div class="mini-metric">
+                <span class="muted">Pool Liquidity</span>
+                <strong class="mono" id="res-liquidity">--</strong>
+              </div>
+              <div class="mini-metric">
+                <span class="muted">1% Slippage Order Cap</span>
+                <strong class="mono" id="res-safe-cap">--</strong>
+              </div>
+              <div class="mini-metric">
+                <span class="muted">Buy &amp; Hold Pool</span>
+                <strong class="mono" id="res-bh">--</strong>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4 KPI Comparison Strip -->
+          <section class="kpi-grid">
+            <article class="panel kpi-card">
+              <span class="kpi-label">Naive Return (0 Slippage)</span>
+              <strong class="kpi-value mono" id="kpi-naive-ret">--</strong>
+              <span class="kpi-meta mono" id="kpi-naive-meta">--</span>
+            </article>
+            <article class="panel kpi-card">
+              <span class="kpi-label">Realistic Return (AMM + Fees)</span>
+              <strong class="kpi-value mono" id="kpi-real-ret">--</strong>
+              <span class="kpi-meta mono" id="kpi-real-meta">--</span>
+            </article>
+            <article class="panel kpi-card">
+              <span class="kpi-label">Hidden Liquidity Drag</span>
+              <strong class="kpi-value mono" id="kpi-drag">--</strong>
+              <span class="kpi-meta mono" id="kpi-drag-meta">--</span>
+            </article>
+            <article class="panel kpi-card">
+              <span class="kpi-label">Solana Onchain Safety</span>
+              <strong class="kpi-value mono" id="kpi-safety">--</strong>
+              <span class="kpi-meta mono" id="kpi-safety-meta">--</span>
+            </article>
+          </section>
+
+          <!-- Charts Row -->
+          <section class="charts-grid">
+            <article class="panel chart-card">
+              <div class="panel-header">
+                <div>
+                  <h3>Naive vs. Liquidity-Adjusted Equity Curve</h3>
+                  <p class="muted small">Dashed slate = naive 0-slippage backtest. Solid line = AMM impact + DEX &amp; priority fees.</p>
+                </div>
+                <span class="mono small muted" id="chart-dd-badge">--</span>
+              </div>
+              <div id="equity-chart" class="chart-box"></div>
+            </article>
+
+            <article class="panel chart-card">
+              <div class="panel-header">
+                <div>
+                  <h3>Historical Pool OHLCV</h3>
+                  <p class="muted small">Spot USD candles from CoinGecko Onchain (GeckoTerminal).</p>
+                </div>
+                <span class="mono small muted" id="chart-candle-count">--</span>
+              </div>
+              <div id="candle-chart" class="chart-box"></div>
+            </article>
+          </section>
+
+          <!-- Solana Mainnet Onchain Audit Panel -->
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>Solana Mainnet SPL Token Risk Audit</h3>
+                <p class="muted small">Live read-only JSON-RPC verification (`getAccountInfo` &amp; `getTokenLargestAccounts`).</p>
+              </div>
+              <a id="solscan-mint-link" class="btn-ghost btn-sm mono" href="#" target="_blank" rel="noopener noreferrer">View Mint on Solscan</a>
+            </div>
+            <div class="audit-grid">
+              <div class="audit-cell">
+                <span class="muted small">Mint Authority</span>
+                <strong id="audit-mint-auth">--</strong>
+              </div>
+              <div class="audit-cell">
+                <span class="muted small">Freeze Authority</span>
+                <strong id="audit-freeze-auth">--</strong>
+              </div>
+              <div class="audit-cell">
+                <span class="muted small">Top-10 Holder Share</span>
+                <strong class="mono" id="audit-top10">--</strong>
+              </div>
+              <div class="audit-cell">
+                <span class="muted small">Largest Single Holder</span>
+                <strong class="mono" id="audit-largest">--</strong>
+              </div>
+            </div>
+            <ul id="audit-flags" class="flag-list"></ul>
+          </section>
+
+          <!-- Trade Ledger -->
+          <section class="panel">
+            <div class="panel-header">
+              <h3>Realistic Execution Ledger</h3>
+              <span class="muted small mono" id="ledger-summary">--</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Entry (UTC)</th>
+                    <th>Exit (UTC)</th>
+                    <th class="num">Fill Entry</th>
+                    <th class="num">Fill Exit</th>
+                    <th class="num">RT Slippage</th>
+                    <th class="num">Fees</th>
+                    <th class="num">Net PnL</th>
+                    <th>Exit</th>
+                  </tr>
+                </thead>
+                <tbody id="ledger-body"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- WALLET RISK AUDIT VIEW -->
+    <section id="view-wallet" class="wallet-view hidden">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Solana Public Wallet Exposure &amp; Rug-Risk Audit</h2>
+            <p class="muted small">Read-only Solana Mainnet RPC balance lookup paired with CoinGecko Solana token prices. Never enter a seed phrase or private key.</p>
+          </div>
+          <button id="btn-sample-wallet" class="btn-secondary btn-sm" type="button">Load Sample Public Address</button>
+        </div>
+
+        <form id="wallet-form" class="search-row wallet-form">
+          <input id="wallet-address-input" type="text" class="mono" required placeholder="Paste any public Solana wallet address (base58)..." aria-label="Solana public wallet address" />
+          <button id="btn-audit-wallet" class="btn-primary" type="submit">Audit Wallet</button>
+        </form>
+
+        <div id="wallet-error" class="alert-error hidden" role="alert"></div>
+        <div id="wallet-loading" class="loading-inline hidden">Querying Solana Mainnet RPC and CoinGecko token prices...</div>
+
+        <div id="wallet-results" class="hidden">
+          <div class="kpi-grid wallet-kpis">
+            <article class="panel kpi-card">
+              <span class="kpi-label">SOL Balance</span>
+              <strong class="kpi-value mono" id="w-sol-bal">--</strong>
+              <span class="kpi-meta mono" id="w-sol-usd">--</span>
+            </article>
+            <article class="panel kpi-card">
+              <span class="kpi-label">Total Priced Value</span>
+              <strong class="kpi-value mono" id="w-total-usd">--</strong>
+              <span class="kpi-meta">CoinGecko USD valuation</span>
+            </article>
+            <article class="panel kpi-card">
+              <span class="kpi-label">High-Risk SPL Tokens</span>
+              <strong class="kpi-value mono" id="w-risky-count">--</strong>
+              <span class="kpi-meta">Active mint/freeze or concentrated</span>
+            </article>
+            <article class="panel kpi-card">
+              <span class="kpi-label">Unpriced / Illiquid Tokens</span>
+              <strong class="kpi-value mono" id="w-unpriced-count">--</strong>
+              <span class="kpi-meta">No active CoinGecko market</span>
+            </article>
+          </div>
+
+          <ul id="wallet-warnings" class="flag-list"></ul>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>SPL Mint</th>
+                  <th class="num">Balance</th>
+                  <th class="num">Price (USD)</th>
+                  <th class="num">Value (USD)</th>
+                  <th>Mint Auth</th>
+                  <th>Freeze Auth</th>
+                  <th>Risk Notes</th>
+                </tr>
+              </thead>
+              <tbody id="wallet-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div>
+        <strong>SolSurvival</strong> — Built for the Long Tail Trading &amp; Financial Markets track. Paper-simulation and risk analytics only; not financial advice.
+      </div>
+      <div class="attribution-links">
+        <span>Data provided by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">CoinGecko</a></span>
+        <span aria-hidden="true">&middot;</span>
+        <span>On-chain data provided by <a href="https://www.geckoterminal.com" target="_blank" rel="noopener noreferrer">GeckoTerminal</a></span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

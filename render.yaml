@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: solsurvival
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py serve --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: COINGECKO_PLAN
+        value: public
+      - key: SOLANA_RPC_URL
+        value: https://api.mainnet-beta.solana.com

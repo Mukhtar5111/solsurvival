@@ -1,0 +1,10 @@
+# Never commit real API keys or private credentials
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+*.log
