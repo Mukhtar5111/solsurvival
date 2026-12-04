@@ -1,3 +1,14 @@
+---
+title: SolSurvival
+emoji: 📊
+colorFrom: green
+colorTo: gray
+sdk: docker
+app_port: 7860
+pinned: false
+short_description: Solana DEX AMM slippage backtester and onchain SPL risk lab
+---
+
 # SolSurvival — Survivorship-Bias-Free Solana DEX Backtester & Onchain Risk Lab
 
 **Built for the Long Tail Hackathon — Trading & Financial Markets with CoinGecko Data (built Dec 2026).**
