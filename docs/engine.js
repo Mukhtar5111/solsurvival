@@ -607,11 +607,21 @@
   async function auditWallet(address) {
     const clean = String(address || "").trim();
     if (!BASE58_RE.test(clean)) throw new Error("Invalid Solana wallet address (expected base58 public key).");
-    const [balRes, tokRes, spot] = await Promise.all([
+    const [balRes, spot] = await Promise.all([
       solanaRpc("getBalance", [clean], 30000),
-      solanaRpc("getTokenAccountsByOwner", [clean, { programId: SPL_TOKEN_PROGRAM_ID }, { encoding: "jsonParsed" }], 45000),
       getSolSpot(),
     ]);
+    let tokRes = { value: [] };
+    let splRpcRestricted = false;
+    try {
+      tokRes = await solanaRpc(
+        "getTokenAccountsByOwner",
+        [clean, { programId: SPL_TOKEN_PROGRAM_ID }, { encoding: "jsonParsed" }],
+        45000
+      );
+    } catch {
+      splRpcRestricted = true;
+    }
     const solBalance = Math.round((safeFloat((balRes || {}).value, 0) / 1e9) * 1e6) / 1e6;
     const solVal = spot.sol_spot_usd ? Math.round(solBalance * spot.sol_spot_usd * 100) / 100 : null;
     const raw = [];
@@ -646,6 +656,11 @@
       });
     }
     const warnings = [];
+    if (splRpcRestricted) {
+      warnings.push(
+        "Live SOL balance verified on Solana Mainnet. Full SPL token enumeration is restricted on public browser CORS RPCs; run `python main.py serve` locally for full SPL holdings + mint audit."
+      );
+    }
     if (highRisk > 0) warnings.push(`${highRisk} SPL token(s) show active mint/freeze authority or heavy concentration.`);
     if (unpriced > 0) warnings.push(`${unpriced} illiquid/unindexed SPL token(s) have no CoinGecko market price.`);
     return {
