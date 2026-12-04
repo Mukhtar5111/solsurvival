@@ -36,6 +36,18 @@ def create_app(
     async def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/styles.css", include_in_schema=False)
+    async def styles_css() -> FileResponse:
+        return FileResponse(STATIC_DIR / "styles.css")
+
+    @app.get("/engine.js", include_in_schema=False)
+    async def engine_js() -> FileResponse:
+        return FileResponse(STATIC_DIR / "engine.js")
+
+    @app.get("/app.js", include_in_schema=False)
+    async def app_js() -> FileResponse:
+        return FileResponse(STATIC_DIR / "app.js")
+
     @app.get("/api/health")
     async def health() -> dict[str, object]:
         sol_price, sol_chg = await cg.get_sol_spot()

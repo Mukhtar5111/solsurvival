@@ -4,7 +4,62 @@ const state = {
   selectedPool: null,
   equityChart: null,
   candleChart: null,
+  useStaticEngine: false,
 };
+
+async function apiHealth() {
+  try {
+    const res = await fetch("/api/health");
+    if (res.ok) {
+      const ct = res.headers.get("content-type") || "";
+      if (ct.includes("application/json")) return await res.json();
+    }
+  } catch {}
+  state.useStaticEngine = true;
+  return await window.SolSurvivalStaticEngine.health();
+}
+
+async function apiListPools(mode, query) {
+  if (state.useStaticEngine) {
+    return await window.SolSurvivalStaticEngine.listPools(mode, query, 16);
+  }
+  const params = new URLSearchParams({ mode, limit: "16" });
+  if (query.trim()) params.set("query", query.trim());
+  const res = await fetch(`/api/pools?${params.toString()}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Failed to load pools");
+  }
+  return await res.json();
+}
+
+async function apiBacktest(body) {
+  if (state.useStaticEngine) {
+    return await window.SolSurvivalStaticEngine.backtest(body);
+  }
+  const resp = await fetch("/api/backtest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+    throw new Error(err.detail || "Backtest failed");
+  }
+  return await resp.json();
+}
+
+async function apiAuditWallet(addr) {
+  if (state.useStaticEngine) {
+    return await window.SolSurvivalStaticEngine.auditWallet(addr);
+  }
+  const resp = await fetch(`/api/wallet/${encodeURIComponent(addr)}`);
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+    throw new Error(err.detail || "Wallet audit failed");
+  }
+  return await resp.json();
+}
 
 const fmtUsd = (n) => {
   if (n === null || n === undefined || Number.isNaN(Number(n))) return "--";
@@ -49,8 +104,7 @@ const verdictBadgeClass = (verdict) => {
 
 async function loadHealth() {
   try {
-    const res = await fetch("/api/health");
-    const data = await res.json();
+    const data = await apiHealth();
     const tierLabel = data.coingecko_plan === "pro" ? "CoinGecko Pro API" : "CoinGecko Public Onchain";
     document.getElementById("api-tier-label").textContent = tierLabel;
     if (data.sol_spot_usd) {
@@ -72,16 +126,8 @@ async function loadPools(mode = state.mode, query = "") {
   statusEl.textContent = "Loading live Solana DEX pools...";
   listEl.innerHTML = "";
 
-  const params = new URLSearchParams({ mode, limit: "16" });
-  if (query.trim()) params.set("query", query.trim());
-
   try {
-    const res = await fetch(`/api/pools?${params.toString()}`);
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new Error(err.detail || "Failed to load pools");
-    }
-    const pools = await res.json();
+    const pools = await apiListPools(mode, query);
     state.pools = pools;
     statusEl.textContent = pools.length ? `${pools.length} live Solana pools loaded` : "No matching Solana pools found.";
 
@@ -156,23 +202,14 @@ async function runBacktest(event) {
   btn.disabled = true;
 
   try {
-    const resp = await fetch("/api/backtest", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        pool_address: poolAddress,
-        strategy,
-        timeframe,
-        aggregate: Number(aggStr) || 1,
-        trade_size_usd: tradeSize,
-        dex_fee_bps: dexFeeBps,
-      }),
+    const data = await apiBacktest({
+      pool_address: poolAddress,
+      strategy,
+      timeframe,
+      aggregate: Number(aggStr) || 1,
+      trade_size_usd: tradeSize,
+      dex_fee_bps: dexFeeBps,
     });
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({ detail: resp.statusText }));
-      throw new Error(err.detail || "Backtest failed");
-    }
-    const data = await resp.json();
     resEl.classList.remove("hidden");
     renderBacktest(data);
   } catch (err) {
@@ -375,12 +412,7 @@ async function runWalletAudit(event) {
   btn.disabled = true;
 
   try {
-    const resp = await fetch(`/api/wallet/${encodeURIComponent(addr)}`);
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({ detail: resp.statusText }));
-      throw new Error(err.detail || "Wallet audit failed");
-    }
-    const data = await resp.json();
+    const data = await apiAuditWallet(addr);
     document.getElementById("w-sol-bal").textContent = `${data.sol_balance} SOL`;
     document.getElementById("w-sol-usd").textContent = data.sol_value_usd !== null ? fmtUsd(data.sol_value_usd) : "--";
     document.getElementById("w-total-usd").textContent = fmtUsd(data.total_priced_usd);
@@ -463,6 +495,8 @@ document.addEventListener("DOMContentLoaded", () => {
     runWalletAudit();
   });
 
-  loadHealth();
-  loadPools("trending");
+  (async () => {
+    await loadHealth();
+    await loadPools("trending");
+  })();
 });

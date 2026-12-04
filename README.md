@@ -11,6 +11,7 @@ short_description: Solana DEX AMM slippage backtester and onchain SPL risk lab
 
 # SolSurvival — Survivorship-Bias-Free Solana DEX Backtester & Onchain Risk Lab
 
+**Live Demo:** https://mukhtar5111.github.io/solsurvival/  
 **Built for the Long Tail Hackathon — Trading & Financial Markets with CoinGecko Data (built Dec 2026).**
 
 Most DEX strategy backtesters hide two realities that destroy live Solana traders on long-tail pools: **constant-product AMM price impact** and **onchain SPL token risks** (active mint authority, active freeze authority, and extreme holder concentration).
